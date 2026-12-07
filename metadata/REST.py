@@ -740,12 +740,9 @@ def analyze_image_quality(filepath: str) -> Dict[str, Any]:
     except Exception as e:
         return {"error": f"Quality analysis failed: {str(e)}"}
 
-def analyze_image_quality_bytes(image_bytes: bytes) -> Dict[str, Any]:
-    """Advanced image quality analysis from in-memory bytes."""
+def analyze_image_quality_gray(gray: np.ndarray) -> Dict[str, Any]:
+    """Advanced image quality analysis of a decoded grayscale image."""
     try:
-        img_cv = decode_cv_image(image_bytes)
-        gray = cv2.cvtColor(img_cv, cv2.COLOR_BGR2GRAY)
-
         laplacian_var = cv2.Laplacian(gray, cv2.CV_64F).var()
         mean_brightness = np.mean(gray)
         brightness_std = np.std(gray)
@@ -814,9 +811,6 @@ def analyze_color_properties(filepath: str) -> Dict[str, Any]:
         if img_pil.mode != 'RGB':
             img_pil = img_pil.convert('RGB')
         
-        # Get image statistics
-        stat = ImageStat.Stat(img_pil)
-        
         # SATURATION ANALYSIS
         # Convert to HSV to analyze saturation
         img_hsv = img_pil.convert('HSV')
@@ -839,7 +833,6 @@ def analyze_color_properties_bytes(image_bytes: bytes) -> Dict[str, Any]:
         with Image.open(io.BytesIO(image_bytes)) as img_pil:
             if img_pil.mode != 'RGB':
                 img_pil = img_pil.convert('RGB')
-            stat = ImageStat.Stat(img_pil)
             img_hsv = img_pil.convert('HSV')
             hsv_stat = ImageStat.Stat(img_hsv)
             avg_saturation = hsv_stat.mean[1]
@@ -935,11 +928,9 @@ def analyze_composition(filepath: str) -> Dict[str, Any]:
     except Exception as e:
         return {"error": f"Composition analysis failed: {str(e)}"}
 
-def analyze_composition_bytes(image_bytes: bytes) -> Dict[str, Any]:
-    """Composition analysis from in-memory bytes."""
+def analyze_composition_gray(gray: np.ndarray) -> Dict[str, Any]:
+    """Composition analysis of a decoded grayscale image."""
     try:
-        img_cv = decode_cv_image(image_bytes)
-        gray = cv2.cvtColor(img_cv, cv2.COLOR_BGR2GRAY)
         height, width = gray.shape
 
         aspect_ratio = width / height
@@ -1057,9 +1048,15 @@ def extract_comprehensive_metadata_from_bytes(
                         all_metadata[f"PIL:{key}"] = value
 
         categorized = categorize_metadata(all_metadata) if all_metadata else {}
-        quality_analysis = analyze_image_quality_bytes(image_bytes)
+        try:
+            gray = cv2.cvtColor(decode_cv_image(image_bytes), cv2.COLOR_BGR2GRAY)
+        except (ValueError, cv2.error) as exc:
+            quality_analysis = {"error": f"Quality analysis failed: {exc}"}
+            composition_analysis = {"error": f"Composition analysis failed: {exc}"}
+        else:
+            quality_analysis = analyze_image_quality_gray(gray)
+            composition_analysis = analyze_composition_gray(gray)
         color_analysis = analyze_color_properties_bytes(image_bytes)
-        composition_analysis = analyze_composition_bytes(image_bytes)
 
         total_tags = len(all_metadata)
         categories_found = len(categorized)
